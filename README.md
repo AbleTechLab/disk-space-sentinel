@@ -41,3 +41,11 @@ python -m unittest discover -s tests -v
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md).
+
+## Excluding files
+
+```bash
+disk-sentinel . --exclude "node_modules/**" --exclude "**/*.log"
+```
+
+See [docs/EXCLUSIONS.md](docs/EXCLUSIONS.md) for pattern examples.
