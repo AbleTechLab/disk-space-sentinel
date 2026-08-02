@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from fnmatch import fnmatch
 from hashlib import sha256
 from pathlib import Path
 from typing import Iterable
@@ -50,11 +51,29 @@ def _is_hidden(path: Path, root: Path) -> bool:
     return any(part.startswith(".") for part in relative.parts)
 
 
-def iter_files(root: Path, include_hidden: bool = False) -> Iterable[Path]:
+def _matches_exclusion(
+    path: Path,
+    root: Path,
+    patterns: tuple[str, ...],
+) -> bool:
+    relative = path.relative_to(root).as_posix()
+    return any(
+        fnmatch(relative, pattern) or fnmatch(path.name, pattern)
+        for pattern in patterns
+    )
+
+
+def iter_files(
+    root: Path,
+    include_hidden: bool = False,
+    exclude_patterns: tuple[str, ...] = (),
+) -> Iterable[Path]:
     for path in root.rglob("*"):
         if not path.is_file():
             continue
         if not include_hidden and _is_hidden(path, root):
+            continue
+        if _matches_exclusion(path, root, exclude_patterns):
             continue
         yield path
 
@@ -73,6 +92,7 @@ def scan_directory(
     top_n: int = 20,
     duplicate_min_bytes: int = 1_048_576,
     include_hidden: bool = False,
+    exclude_patterns: tuple[str, ...] = (),
 ) -> ScanResult:
     root = root.expanduser().resolve()
     if not root.exists():
@@ -89,7 +109,11 @@ def scan_directory(
     total_bytes = 0
     skipped = 0
 
-    for path in iter_files(root, include_hidden=include_hidden):
+    for path in iter_files(
+        root,
+        include_hidden=include_hidden,
+        exclude_patterns=exclude_patterns,
+    ):
         try:
             size = path.stat().st_size
         except (OSError, PermissionError):
@@ -122,9 +146,15 @@ def scan_directory(
                     )
                 )
 
-    largest = tuple(sorted(records, key=lambda item: item.size, reverse=True)[:top_n])
+    largest = tuple(
+        sorted(records, key=lambda item: item.size, reverse=True)[:top_n]
+    )
     duplicates = tuple(
-        sorted(duplicate_groups, key=lambda item: item.wasted_bytes, reverse=True)
+        sorted(
+            duplicate_groups,
+            key=lambda item: item.wasted_bytes,
+            reverse=True,
+        )
     )
     return ScanResult(
         root=str(root),
